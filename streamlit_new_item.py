@@ -30,6 +30,7 @@ import announcements as anns_mod
 #   設定・定数
 # ==========================================
 APP_BASE_URL = "https://discord-notify-tool.streamlit.app/"
+SEDORI_MANUAL_URL = "https://kotasaitotrade.github.io/streamlit/manual/index.html"
 CREDENTIALS_PATH = 'google_credentials.json'
 TOKEN_PATH = 'gspread_token.json'
 SPREADSHEET_ID = "1Y8VEVn95FOp5ELLtBiuUrB9m4S3qDSiX50G6aB88vnk"
@@ -1293,6 +1294,7 @@ def main():
                 st.caption(
                     "💡 デスクトップツールを起動後、上記ライセンスキーを入力してログインしてください。"
                 )
+                st.markdown(f"📖 [セットアップ手順書を見る]({SEDORI_MANUAL_URL})")
             st.divider()
             st.caption("👇 プランをご契約いただくと EC 新着通知もご利用いただけます。")
 
@@ -1348,6 +1350,7 @@ def main():
                         "💡 デスクトップツールを起動後、上記ライセンスキーを入力してログインしてください。"
                         "PC が起動中でツール起動中のみ通知/自動値下げが動作します。"
                     )
+                    st.markdown(f"📖 [セットアップ手順書を見る]({SEDORI_MANUAL_URL})")
 
             # --- sedori クロスセル (既存契約中ユーザー向け) ---
             if ENABLE_SEDORI:
