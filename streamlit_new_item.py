@@ -1352,6 +1352,26 @@ def main():
                     )
                     st.markdown(f"📖 [セットアップ手順書を見る]({SEDORI_MANUAL_URL})")
 
+                # --- せどりツールプランのみ解約 ---
+                # ライセンス照会の成否に関わらず(発行遅延などで lic が取れない場合でも)、
+                # sedori_subscription_id が本体プランと別契約であれば単独解約ボタンを出す。
+                # 旧データ等で本体と同一サブスクの場合はここで解約すると本体まで止まってしまうため、
+                # その場合はボタンを出さず「プランを解約する」への案内に留める。
+                if sedori_plan_id and sedori_plan_id != current_plan_id and _sedori_sub_col and _sedori_sub_col not in ('nan', 'none', '') and sedori_sub_id != sub_id:
+                    _sedori_plan_label = PLAN_USER_LABEL.get(sedori_plan_id, ("せどりツールプラン", 0))[0]
+                    st.caption(f"現在のご契約: **{_sedori_plan_label}**　｜　解約しても契約期間終了日まではご利用いただけます（通知/EC新着プランはそのまま継続します）。")
+                    if st.button("せどりツールプランのみ解約する", key="cancel_sedori_plan"):
+                        suc, msg = cancel_stripe_subscription_at_period_end(sedori_sub_id)
+                        if suc:
+                            _update_user_field(client, uid, 'sedori_subscription_id', "")
+                            _update_user_field(client, uid, 'sedori_plan_id', "")
+                            st.success("せどりツールプランを解約しました。契約期間終了日まではライセンスをご利用いただけます。")
+                            st.rerun()
+                        else:
+                            st.error(f"解約に失敗しました: {msg}")
+                elif sedori_plan_id:
+                    st.caption("💡 せどりツールが本体プランと同一契約になっています。解約は上記「プランを解約する」から行ってください。")
+
             # --- sedori クロスセル (既存契約中ユーザー向け) ---
             if ENABLE_SEDORI:
                 st.divider()
@@ -1381,7 +1401,7 @@ def main():
                                 st.link_button("お支払い画面へ進む", url, type="primary")
                             else:
                                 st.error(f"Stripe 初期化エラー: {url}")
-                st.caption("💡 追加プランは現在のサブスクとは別契約になります。両方解約したい場合は順に解約してください。")
+                st.caption("💡 追加プランは現在のサブスクとは別契約になります。解約は上の「🎫 せどりツール ライセンス & ダウンロード」欄の解約ボタンから、本体プランとは別に行えます。")
         else:
             plan_key = "full"
             st.info(f"**プラン** ¥{PLANS[plan_key]['base_price']:,}/月")

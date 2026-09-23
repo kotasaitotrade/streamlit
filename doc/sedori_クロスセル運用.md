@@ -34,8 +34,25 @@ EC新着監視（既存サービス）の利用者に **メルカリ/ヤフフ�
 
 | ファイル | 追加した内容 |
 |---------|-------------|
-| `streamlit_new_item.py` | `ENABLE_SEDORI` フラグ + `SEDORI_PLANS` 定義 + 契約中ユーザー向けクロスセルバナー（3プランの Checkout ボタン）+ 通知設定ページ下部の広告バナー（紫グラデーション） |
+| `streamlit_new_item.py` | `ENABLE_SEDORI` フラグ + `SEDORI_PLANS` 定義 + 契約中ユーザー向けクロスセルバナー（3プランの Checkout ボタン）+ 通知設定ページ下部の広告バナー（紫グラデーション）+ せどりツール単独解約ボタン（下記参照） |
 | `streamlit_admin.py` | `ENABLE_SEDORI` フラグ + サイドバーメニュー「せどりツール利用状況」+ `show_sedori_dashboard()` 関数 |
+
+## せどりツール単独解約（本体プランとは別解約）
+
+本体プラン（EC新着通知）と sedori 追加プランは別の Stripe サブスクリプションなので、
+本体だけ／sedori だけ、それぞれ独立して解約できるようにしている。
+
+- UI: 「プラン契約・解約」→「🎫 せどりツール ライセンス & ダウンロード」欄の
+  「せどりツールプランのみ解約する」ボタン（`streamlit_new_item.py` 内、
+  `sedori_plan_id in SEDORI_PLAN_IDS` ブロック内、ライセンス表示の直後）
+- 解約対象は `sedori_subscription_id`（本体の `subscription_id` とは別カラム）。
+  `cancel_stripe_subscription_at_period_end()` を本体解約ボタンと同じ関数で呼び、
+  成功したら `sedori_subscription_id` / `sedori_plan_id` を空にする。
+- ガード: 旧データ等で sedori が本体と同一サブスクの場合（`sedori_subscription_id` が
+  本体と同じ、または別カラムが空）はボタンを出さず、「プランを解約する」への案内のみ表示する
+  （誤って本体まで解約してしまうのを防ぐため）。
+- ライセンス照会（`lookup_sedori_license`）が失敗していても解約ボタンは表示される
+  （発行遅延などでライセンスが見つからない状態でも解約自体はできる必要があるため）。
 
 ## 通知設定ページの広告バナー
 
