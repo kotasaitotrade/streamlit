@@ -260,11 +260,26 @@ def get_stripe_session_details(session_id):
 def cancel_stripe_subscription_at_period_end(subscription_id):
     try:
         stripe.Subscription.modify(subscription_id, cancel_at_period_end=True)
-        sub = stripe.Subscription.retrieve(subscription_id)
-        return True, datetime.fromtimestamp(sub['current_period_end']).strftime('%Y/%m/%d')
     except Exception as e:
         if "No such subscription" in str(e): return True, "ALREADY_CANCELED"
         return False, str(e)
+    # ここから下は表示用の期限日取得のみ。新しいStripe APIでは current_period_end が
+    # サブスク直下ではなく items[].current_period_end に移動しているため、
+    # 取得できなくても解約自体は上のmodify()で既に成功しているとみなし、失敗にしない。
+    try:
+        sub = stripe.Subscription.retrieve(subscription_id)
+        end_ts = sub.get('current_period_end')
+        if end_ts is None:
+            items = sub.get('items', {}).get('data', [])
+            if items: end_ts = items[0].get('current_period_end')
+        if end_ts:
+            return True, datetime.fromtimestamp(end_ts).strftime('%Y/%m/%d')
+    except Exception:
+        pass
+    # 期限日が取得できなくても解約自体(modify)は成功しているので、呼び出し元が
+    # そのままvalid_untilに書き込める形式(日付文字列)で返す。ALREADY_CANCELEDと同様に
+    # 「今日の日付」を安全側のフォールバックとする。
+    return True, datetime.now(timezone(timedelta(hours=9))).strftime('%Y/%m/%d')
 
 def reconcile_stripe_subscription_status(client, user_id, subscription_id):
     """アプリの「プランを解約する」ボタンを経由しない解約を拾うためのフォールバック。
