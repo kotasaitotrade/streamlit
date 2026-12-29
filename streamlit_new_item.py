@@ -562,17 +562,42 @@ def staging_show_bypass(container):
 # ==========================================
 def hash_password(password): return hashlib.sha256(str(password).encode('utf-8')).hexdigest()
 
+# 直近に正常取得できたユーザー一覧(シート読み取りが一時的に失敗したときの代役)
+_USERS_DF_LAST_GOOD = {"df": None}
+
 @st.cache_data(ttl=60)
+def _fetch_users_df_cached(_client):
+    """ユーザーシートを読む。失敗時は例外を投げる(= st.cache_data は例外をキャッシュしない)。
+    以前は失敗を握りつぶして空の表を返しており、それが60秒キャッシュされて
+    ログイン済みユーザーが「ユーザーが見つからない」IndexErrorで落ちていた(12/27 児玉さん)。"""
+    last_err = None
+    for wait in (0, 1.5, 4):
+        if wait: time.sleep(wait)
+        try:
+            sheet = _client.open_by_key(SPREADSHEET_ID).worksheet(USERS_SHEET_NAME)
+            data = sheet.get_all_values()
+            if len(data) < 2: return pd.DataFrame(columns=USER_COLS)
+            df = pd.DataFrame(data[1:], columns=data[0]).astype(str)
+            for c in USER_COLS:
+                if c not in df.columns: df[c] = ""
+            return df
+        except Exception as e:
+            last_err = e
+    raise last_err
+
 def get_users_df(_client):
     try:
-        sheet = _client.open_by_key(SPREADSHEET_ID).worksheet(USERS_SHEET_NAME)
-        data = sheet.get_all_values()
-        if len(data) < 2: return pd.DataFrame(columns=USER_COLS)
-        df = pd.DataFrame(data[1:], columns=data[0]).astype(str)
-        for c in USER_COLS:
-            if c not in df.columns: df[c] = ""
+        df = _fetch_users_df_cached(_client)
+        if df is not None and len(df) > 0:
+            _USERS_DF_LAST_GOOD["df"] = df
         return df
-    except: return pd.DataFrame(columns=USER_COLS)
+    except Exception:
+        # 読み取り失敗: 直近の正常な表があればそれを使い、無ければ空の表(キャッシュはされない)
+        last = _USERS_DF_LAST_GOOD.get("df")
+        return last if last is not None else pd.DataFrame(columns=USER_COLS)
+
+# 既存の get_users_df.clear() 呼び出しをそのまま使えるようにする
+get_users_df.clear = _fetch_users_df_cached.clear
 
 def ensure_user_sheet_headers(client):
     """シートに不足している列ヘッダーを追記する（初回のみ実際に書き込みが走る）"""
@@ -1065,7 +1090,31 @@ def main():
 
     uid = st.session_state['logged_in_user_id']
     users_df = get_users_df(client)
-    user_row = users_df[users_df['ユーザーID'] == str(uid)].iloc[0]
+    _urows = users_df[users_df['ユーザーID'] == str(uid)]
+    if _urows.empty:
+        # 一時的な読み取り失敗の可能性があるのでキャッシュを捨てて1回だけ読み直す
+        get_users_df.clear()
+        users_df = get_users_df(client)
+        _urows = users_df[users_df['ユーザーID'] == str(uid)]
+    if _urows.empty:
+        if len(users_df) == 0:
+            # ユーザー一覧そのものが読めていない(Googleスプレッドシート側の一時的な混雑など)
+            st.title("📊 ツウチマネージャー")
+            st.warning("現在アクセスが集中しているため、情報を読み込めませんでした。数秒おいて「再読み込み」を押してください。")
+            if st.button("再読み込み", type="primary"):
+                get_users_df.clear()
+                st.rerun()
+            st.stop()
+        # 一覧は読めているのに自分の行が無い = 退会・削除されたアカウントのセッション
+        st.session_state['logged_in_user_id'] = None
+        st.session_state['_session_token'] = None
+        try: st.query_params.clear()
+        except Exception: pass
+        st.warning("ログイン情報が確認できませんでした。お手数ですが、もう一度ログインしてください。")
+        if st.button("ログイン画面へ", type="primary"):
+            st.rerun()
+        st.stop()
+    user_row = _urows.iloc[0]
 
     # 隠しページ（新着ライセンス購入）: ログイン済みならここで描画して通常UIを出さない
     if hidden_arrival:
